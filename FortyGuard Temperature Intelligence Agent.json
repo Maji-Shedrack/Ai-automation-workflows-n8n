@@ -1,0 +1,704 @@
+{
+  "name": "FortyGuard Temperature Intelligence Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "47167724-f1c3-4a48-8fa4-4ac341ea57b5",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "f4807f40-171c-4f59-8844-e42b0390cb9d",
+      "name": "Thermal Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "47167724-f1c3-4a48-8fa4-4ac341ea57b5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.fortyguard.com/v1/environmental-parameters",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api-key",
+              "value": "={{$env.FORTYGUARD_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"location_name\": $json.body?.location_name ?? $json.location_name ?? \"Unknown Location\",\n  \"latitude\": Number($json.body?.latitude ?? $json.latitude),\n  \"longitude\": Number($json.body?.longitude ?? $json.longitude),\n  \"temperature\": Number($json.body?.temperature ?? $json.temperature ?? 30),\n  \"start_date\": $json.body?.start_date ?? $json.start_date,\n  \"start_time\": $json.body?.start_time ?? $json.start_time,\n  \"end_time\": $json.body?.end_time ?? $json.end_time,\n  \"filter_type\": Number($json.body?.filter_type ?? $json.filter_type ?? 1)\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "id": "53dd16e2-4424-43eb-b043-7c566e047466",
+      "name": "Submit FortyGuard Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        160
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-submit-error",
+              "leftValue": "={{ Boolean($json.error || !$json.data?.activity_id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b9e68327-37c0-4e51-80aa-a0b2160667aa",
+      "name": "Check Submit Response",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-submit-msg",
+              "name": "status",
+              "value": "error",
+              "type": "string"
+            },
+            {
+              "id": "err-submit-detail",
+              "name": "message",
+              "value": "={{ \"Failed to submit FortyGuard task (HTTP/API error). Details: \" + JSON.stringify($json.error ?? $json) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0fe66fa8-d524-46c6-9f3b-d58fd26cb56e",
+      "name": "Submit Error Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-activity-id",
+              "name": "activity_id",
+              "value": "={{ $json.data.activity_id }}",
+              "type": "string"
+            },
+            {
+              "id": "set-retry-count",
+              "name": "retry_count",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "set-max-retries",
+              "name": "max_retries",
+              "value": 12,
+              "type": "number"
+            },
+            {
+              "id": "set-loc-name",
+              "name": "location_name",
+              "value": "={{ $('Thermal Request Webhook').item.json.body?.location_name ?? $('Thermal Request Webhook').item.json.location_name ?? 'Unknown Location' }}",
+              "type": "string"
+            },
+            {
+              "id": "set-timeframe",
+              "name": "timeframe",
+              "value": "={{ ($('Thermal Request Webhook').item.json.body?.start_date ?? $('Thermal Request Webhook').item.json.start_date ?? '') + ' ' + ($('Thermal Request Webhook').item.json.body?.start_time ?? $('Thermal Request Webhook').item.json.start_time ?? '') + ' - ' + ($('Thermal Request Webhook').item.json.body?.end_time ?? $('Thermal Request Webhook').item.json.end_time ?? '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "264345ef-88d7-44d7-9b64-dc9a159e7d95",
+      "name": "Initialize Polling State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        288
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "01d7b770-dfaf-4ff1-b91b-79af165bc415",
+      "name": "Wait 5 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        288
+      ],
+      "webhookId": "1d270a3a-5b06-4cc4-870b-c8b84ec23951"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.fortyguard.com/v1/status/{{ $json.activity_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api-key",
+              "value": "={{$env.FORTYGUARD_API_KEY}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f380f877-e300-4ca0-8f08-cac15e6bf33e",
+      "name": "Poll Task Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        288
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "rule-completed",
+                    "leftValue": "={{ String($json.data?.status ?? '').toLowerCase() }}",
+                    "rightValue": "completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "rule-succeeded",
+                    "leftValue": "={{ String($json.data?.status ?? '').toLowerCase() }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Succeeded"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "rule-failed",
+                    "leftValue": "={{ String($json.data?.status ?? '').toLowerCase() }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "rule-error",
+                    "leftValue": "={{ String($json.data?.status ?? '').toLowerCase() }}",
+                    "rightValue": "error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Error"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true
+        }
+      },
+      "id": "da07d7a4-7eb1-4471-9e87-732f0b016078",
+      "name": "Route Task Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1440,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "task-err-status",
+              "name": "status",
+              "value": "failed",
+              "type": "string"
+            },
+            {
+              "id": "task-err-activity",
+              "name": "activity_id",
+              "value": "={{ $('Initialize Polling State').item.json.activity_id }}",
+              "type": "string"
+            },
+            {
+              "id": "task-err-msg",
+              "name": "message",
+              "value": "={{ \"FortyGuard task failed for activity_id: \" + $('Initialize Polling State').item.json.activity_id + \". Details: \" + JSON.stringify($json.error ?? $json.data ?? $json) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "451e9652-2257-440c-988e-eaffe35b4023",
+      "name": "Task Failed Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1696,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "inc-activity-id",
+              "name": "activity_id",
+              "value": "={{ $('Initialize Polling State').item.json.activity_id }}",
+              "type": "string"
+            },
+            {
+              "id": "inc-retry-count",
+              "name": "retry_count",
+              "value": "={{ Number($('Initialize Polling State').item.json.retry_count) + 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "inc-max-retries",
+              "name": "max_retries",
+              "value": "={{ $('Initialize Polling State').item.json.max_retries }}",
+              "type": "number"
+            },
+            {
+              "id": "inc-loc-name",
+              "name": "location_name",
+              "value": "={{ $('Initialize Polling State').item.json.location_name }}",
+              "type": "string"
+            },
+            {
+              "id": "inc-timeframe",
+              "name": "timeframe",
+              "value": "={{ $('Initialize Polling State').item.json.timeframe }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "75b536f7-9fff-402c-8415-f91987042e50",
+      "name": "Increment Retry Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1696,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-retry-limit",
+              "leftValue": "={{ $json.retry_count }}",
+              "rightValue": "={{ $json.max_retries }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2124bfc4-3e65-478e-b9de-49b100c7e512",
+      "name": "Retries Remaining?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1936,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "timeout-status",
+              "name": "status",
+              "value": "timeout",
+              "type": "string"
+            },
+            {
+              "id": "timeout-activity",
+              "name": "activity_id",
+              "value": "={{ $json.activity_id }}",
+              "type": "string"
+            },
+            {
+              "id": "timeout-msg",
+              "name": "message",
+              "value": "={{ \"Polling timed out after \" + $json.max_retries + \" attempts for activity_id: \" + $json.activity_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d7b22172-d44b-4073-86d4-fae8e9f9fa9e",
+      "name": "Polling Timeout Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2176,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const missingFields = [];\n\nfunction sanitizeValue(val, path) {\n  if (val === -999 || val === null || val === undefined || val === '') {\n    if (path) missingFields.push(path);\n    return 'N/A (unavailable)';\n  }\n  if (Array.isArray(val)) {\n    return val.map((item, idx) => sanitizeValue(item, `${path}[${idx}]`));\n  }\n  if (typeof val === 'object') {\n    const out = {};\n    for (const [k, v] of Object.entries(val)) {\n      const nextPath = path ? `${path}.${k}` : k;\n      out[k] = sanitizeValue(v, nextPath);\n    }\n    return out;\n  }\n  return val;\n}\n\nconst rawPayload = $input.first().json.data ?? $input.first().json;\nconst sanitizedData = sanitizeValue(rawPayload, 'environmental_data');\n\nreturn [\n  {\n    json: {\n      location_name: $('Initialize Polling State').first().json.location_name,\n      timeframe: $('Initialize Polling State').first().json.timeframe,\n      activity_id: $('Initialize Polling State').first().json.activity_id,\n      sanitized_data: sanitizedData,\n      missing_fields_count: missingFields.length,\n      missing_fields: missingFields\n    }\n  }\n];"
+      },
+      "id": "e9d9ca5c-eba0-49b6-90ea-5f6537789511",
+      "name": "Sanitize Environmental Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze the sanitized FortyGuard environmental data below and write a concise **Urban Heat & Safety Briefing**.\n\nLocation: {{ $json.location_name }}\nTimeframe: {{ $json.timeframe }}\nActivity ID: {{ $json.activity_id }}\nDetected Missing/Unavailable Fields Count: {{ $json.missing_fields_count }}\nMissing Fields List: {{ JSON.stringify($json.missing_fields) }}\n\nSanitized Environmental Data (thermal, humidity, heat index, wet-bulb temperature, AQI, etc.):\n{{ JSON.stringify($json.sanitized_data, null, 2) }}\n\nStrict Rules:\n- Never treat \"N/A (unavailable)\" as 0 or a valid number.\n- Keep the briefing clear, practical, and easy to read.\n- Include these exact 5 sections:\n  1. **Location & Timeframe**\n  2. **Key Thermal Metrics** (cover temperature/thermal, humidity, heat index, wet-bulb temperature, and AQI if present; show \"N/A (unavailable)\" where missing)\n  3. **Heat Stress Risk Level** (choose one: Low, Moderate, High, or Extreme, with a brief reason)\n  4. **Missing Data Notes** (list any unavailable metrics, or state \"None — all requested metrics were available.\")\n  5. **3 Actionable Recommendations** (3 specific, practical safety steps matched to the risk level and available data)"
+      },
+      "id": "af211e8b-14ad-47b5-afa5-211e8ca61eb5",
+      "name": "Generate Thermal Safety Briefing",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        1968,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1984,
+        256
+      ],
+      "id": "ba5f563d-ee26-47ef-a79d-78cda450289a",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Thermal Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Submit FortyGuard Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit FortyGuard Task": {
+      "main": [
+        [
+          {
+            "node": "Check Submit Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Submit Response": {
+      "main": [
+        [
+          {
+            "node": "Submit Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Initialize Polling State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Polling State": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Poll Task Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Task Status": {
+      "main": [
+        [
+          {
+            "node": "Route Task Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Task Status": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Environmental Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sanitize Environmental Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Task Failed Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Task Failed Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Increment Retry Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Retry Count": {
+      "main": [
+        [
+          {
+            "node": "Retries Remaining?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retries Remaining?": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Polling Timeout Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Environmental Data": {
+      "main": [
+        [
+          {
+            "node": "Generate Thermal Safety Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Thermal Safety Briefing",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "906d2157-24ad-4a8c-8672-cfbc90f6cc5b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1fc0341b79920d3dd7f60f691331fa3bcc3a7c364a988c3746bbed11d810d3cd"
+  },
+  "nodeGroups": [],
+  "id": "3Tu4w88s1b6lrSos",
+  "tags": []
+}
