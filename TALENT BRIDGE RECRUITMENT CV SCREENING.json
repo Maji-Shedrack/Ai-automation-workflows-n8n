@@ -1,0 +1,777 @@
+{
+  "name": "TALENT BRIDGE RECRUITMENT CV SCREENING",
+  "nodes": [
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        184,
+        -776
+      ],
+      "id": "f2e5f41b-ebe6-49b2-a0a1-3df516a81337",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "TtH1VxGELGmdKU2l",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -336,
+        -1008
+      ],
+      "id": "749a3438-d1fc-46fc-9d79-133b132f2b02",
+      "name": "CV Submission",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3Ug2kWsd6BEJG1ok",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -112,
+        -1008
+      ],
+      "id": "a6bee725-4aa1-4724-853d-0d9331f0a24e",
+      "name": "Extract Candidate Information"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"name\": {\n      \"type\": \"string\",\n      \"description\": \"Full name of the candidate\"\n    },\n    \"email\": {\n      \"type\": \"string\",\n      \"description\": \"Candidate's email address\"\n    },\n    \"phone_number\": {\n      \"type\": \"string\",\n      \"description\": \"Candidate's phone number\"\n    },\n    \"relevant_experience\": {\n      \"type\": \"string\",\n      \"description\": \"Candidate's work experience relevant to the job\"\n    },\n    \"qualification\": {\n      \"type\": \"string\",\n      \"description\": \"Candidate's educational qualifications\"\n    },\n    \"relevant_skills\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"description\": \"Skills relevant to the job position\"\n    },\n    \"availability\": {\n      \"type\": \"string\",\n      \"description\": \"Candidate's availability or expected resumption date\"\n    }\n  },\n  \"required\": [\n    \"name\",\n    \"email\",\n    \"phone_number\",\n    \"relevant_experience\",\n    \"qualification\",\n    \"relevant_skills\",\n    \"availability\"\n  ]\n}\n",
+        "options": {
+          "systemPromptTemplate": "\nYou are an expert CV information extraction assistant.\n\nExtract information strictly from the CV provided.\n\nFollow these rules:\n\n1. Extract only information explicitly stated in the CV.\n2. Do not invent, assume or estimate missing information.\n3. If a field is missing, return an empty string (\"\").\n4. If relevant skills are missing, return an empty array ([]).\n5. Preserve the original meaning of the candidate's information.\n6. Ensure every field is included in the output.\n7. Do not confuse unrelated experience with relevant experience.\n8. For availability, extract only what the candidate explicitly states.\n9. Return valid structured JSON matching the provided schema.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        -1008
+      ],
+      "id": "4018c72d-0b74-47a5-bd58-c0c75ec6bc0e",
+      "name": "Structure Extracted Information"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item, index) => {\n  const originalEmail = String(item.json.email ?? \"\");\n\n  // Remove spaces, tabs and line breaks\n  const normalizedEmail = originalEmail\n    .replace(/[\\s\\u200B\\uFEFF]+/g, \"\");\n\n  // Generate application reference\n  const applicationReference =\n    `APP-${Date.now()}-${index}-${Math.random()\n      .toString(36)\n      .slice(2, 7)\n      .toUpperCase()}`;\n\n  return {\n    json: {\n      ...item.json,\n      normalized_email: normalizedEmail,\n      application_reference: applicationReference\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -1008
+      ],
+      "id": "ec78923a-6058-4a2a-aada-39de872fba21",
+      "name": "Candidate's Unique Reference"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "99e859b8-2fdb-4bee-a966-3416e33c2a92",
+              "name": "Name",
+              "value": "={{ $json.output.name }}",
+              "type": "string"
+            },
+            {
+              "id": "fec1e06d-b142-4f06-a72d-79c4c1c1b52e",
+              "name": "Email ",
+              "value": "={{ $json.output.email }}",
+              "type": "string"
+            },
+            {
+              "id": "dcbb8a59-9ffb-4196-8fcb-eb4d5a02df18",
+              "name": "Phone number ",
+              "value": "={{ $json.output.phone_number }}",
+              "type": "string"
+            },
+            {
+              "id": "b6e0d053-eb4f-4992-91e1-4cfe62224942",
+              "name": "Relevant experience ",
+              "value": "={{ $json.output.relevant_experience }}",
+              "type": "string"
+            },
+            {
+              "id": "987b5ae0-0c43-40c8-9e22-6b1b545a2073",
+              "name": "Qualifications ",
+              "value": "={{ $json.output.qualification }}",
+              "type": "string"
+            },
+            {
+              "id": "7de667a2-d1df-4824-8294-49dab2f624da",
+              "name": "Relevant skills",
+              "value": "={{ $json.output.relevant_skills}}",
+              "type": "string"
+            },
+            {
+              "id": "7bd21b07-3f3f-47fb-b144-4d0bea81080f",
+              "name": "Availability ",
+              "value": "={{ $json.output.availability }}",
+              "type": "string"
+            },
+            {
+              "id": "121ac063-b691-4c6b-b018-990691edd9a4",
+              "name": "Normalized email ",
+              "value": "={{ $json.normalized_email }}",
+              "type": "string"
+            },
+            {
+              "id": "625a8758-ba84-499b-8292-8a9fb0f1a861",
+              "name": "Application ID",
+              "value": "={{ $json.application_reference }}",
+              "type": "string"
+            },
+            {
+              "id": "6f2c10b9-3534-4d30-87e3-cbf8b80ab39b",
+              "name": "Status ",
+              "value": "Received ",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        688,
+        -1008
+      ],
+      "id": "e9e92403-2280-4cf5-b933-f72483b351d3",
+      "name": "Set Candidate's Information"
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Y09Ne2Dd9LyxhYxG",
+          "mode": "list",
+          "cachedResultName": "Candidate_Registry",
+          "cachedResultUrl": "/projects/ufm2dQLDpDC0t8u6/datatables/Y09Ne2Dd9LyxhYxG"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Name",
+              "keyValue": "={{ $json.Name }}"
+            },
+            {
+              "keyName": "email",
+              "keyValue": "={{ $json['Email '] }}"
+            },
+            {
+              "keyName": "phone_number",
+              "keyValue": "={{ $json['Phone number '] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        912,
+        -912
+      ],
+      "id": "e29140ff-d323-4f36-9182-9cbf2ffd8eb5",
+      "name": "Duplicate Submission"
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Y09Ne2Dd9LyxhYxG",
+          "mode": "list",
+          "cachedResultName": "Candidate_Registry",
+          "cachedResultUrl": "/projects/ufm2dQLDpDC0t8u6/datatables/Y09Ne2Dd9LyxhYxG"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Name",
+              "keyValue": "={{ $json.Name }}"
+            },
+            {
+              "keyName": "email",
+              "keyValue": "={{ $json['Email '] }}"
+            },
+            {
+              "keyName": "phone_number",
+              "keyValue": "={{ $json['Phone number '] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        912,
+        -1104
+      ],
+      "id": "b5e93d4f-4f18-42db-8522-b6294b2251fc",
+      "name": "New Application"
+    },
+    {
+      "parameters": {
+        "sendTo": "mmesomaf644@gmail.com",
+        "subject": "Duplicate Candidate Application Detected",
+        "message": "=Dear Recruiter,  \n\nThe Talent Bridge Recruitment CV Screening System has detected a duplicate application.  \n\nCandidate Information \n\nCandidate Name: {{ $json.Name }}  \nEmail Address: {{ $json['Email '] }}\nPhone Number: {{ $json['Phone number '] }}\nApplication Reference: {{ $json['Application ID'] }}\nStatus: Duplicate Application Detected  \n\nA candidate record with this email address already exists in the recruitment database.  Please review the existing candidate record and determine the appropriate next action.  \n\nRegards, \nTalent Bridge Recruitment System",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1136,
+        -912
+      ],
+      "id": "40cf1a7c-97d5-4ea6-ad05-72aa21667e24",
+      "name": "Notify Recruiting Team",
+      "webhookId": "8ab56ce4-83dc-456a-93ba-e838ff027a76",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3Ug2kWsd6BEJG1ok",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "Y09Ne2Dd9LyxhYxG",
+          "mode": "list",
+          "cachedResultName": "Candidate_Registry",
+          "cachedResultUrl": "/projects/ufm2dQLDpDC0t8u6/datatables/Y09Ne2Dd9LyxhYxG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.Name }}",
+            "email": "={{ $json['Email '] }}",
+            "phone_number": "={{ $json['Phone number '] }}",
+            "relevant_experience": "={{ $json['Relevant experience '] }}",
+            "qualifications": "={{ $json['Qualifications '] }}",
+            "relevant_skills": "={{ $json['Relevant skills'] }}",
+            "availability": "={{ $json['Availability '] }}",
+            "application_reference": "={{ $json['Application ID'] }}",
+            "status": "={{ $json['Status '] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone_number",
+              "displayName": "phone_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "relevant_experience",
+              "displayName": "relevant_experience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "qualifications",
+              "displayName": "qualifications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "relevant_skills",
+              "displayName": "relevant_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "availability",
+              "displayName": "availability",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "application_reference",
+              "displayName": "application_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        -1104
+      ],
+      "id": "5cfe371c-944e-44dc-84b3-88efccd88ecf",
+      "name": "Insert Candidate's Information"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -328,
+        -680
+      ],
+      "id": "0d1d38df-584b-4c22-8198-3c54df59c1be",
+      "name": "OpenRouter Chat Model1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "TtH1VxGELGmdKU2l",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"candidate_name\": {\n      \"type\": \"string\"\n    },\n    \"email\": {\n      \"type\": \"string\"\n    },\n    \"phone_number\": {\n      \"type\": \"string\"\n    },\n    \"screening_status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"MEETS STATED CRITERIA\",\n        \"MISSING INFORMATION\",\n        \"NEEDS REVIEW\"\n      ]\n    },\n    \"relevant_experience\": {\n      \"type\": \"string\"\n    },\n    \"qualification_assessment\": {\n      \"type\": \"string\"\n    },\n    \"skills_assessment\": {\n      \"type\": \"string\"\n    },\n    \"availability_assessment\": {\n      \"type\": \"string\"\n    },\n    \"missing_information\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"unreadable_information\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"recommendation\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"RECOMMEND FOR SHORTLISTING\",\n        \"REQUEST CLARIFICATION\",\n        \"MANUAL REVIEW REQUIRED\"\n      ]\n    },\n    \"reason_for_recommendation\": {\n      \"type\": \"string\"\n    },\n    \"recruiter_action_required\": {\n      \"type\": \"boolean\"\n    }\n  },\n  \"required\": [\n    \"candidate_name\",\n    \"email\",\n    \"phone_number\",\n    \"screening_status\",\n    \"relevant_experience\",\n    \"qualification_assessment\",\n    \"skills_assessment\",\n    \"availability_assessment\",\n    \"missing_information\",\n    \"unreadable_information\",\n    \"recommendation\",\n    \"reason_for_recommendation\",\n    \"recruiter_action_required\"\n  ],\n  \"additionalProperties\": false\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -328,
+        -472
+      ],
+      "id": "d101a622-9582-4402-a19c-53263b9a3ee1",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "360e28c6-f4cc-4793-b5f6-efc3b8dfaf9a",
+              "name": "screening_status_test",
+              "value": "={{ $json.output.screening_status }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1712,
+        -1104
+      ],
+      "id": "36597cb0-4040-4daa-a965-3a6118dfbad4",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.screening_status_test }}",
+                    "rightValue": "MEETS STATED CRITERIA ",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "86495d5a-3d15-4859-8c49-445198615126"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "9c0b2350-c73f-4bb0-8e81-d6144f749c0e",
+                    "leftValue": "={{ $json. screening_status_test }}",
+                    "rightValue": "MISSING INFORMATION ",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "b4586317-0855-433d-920f-04e69f3a3283",
+                    "leftValue": "={{ $json.screening_status_test }}",
+                    "rightValue": "NEEDS REVIEW ",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1936,
+        -1120
+      ],
+      "id": "a8e8e981-76ce-4601-b6b2-fbb5318c91ae",
+      "name": "Triage route/status"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=ROLE\n‎\n‎You are an AI Recruitment Screening Assistant working for Talent Bridge. Your responsibility is to evaluate applications for the position of Customer Support Associate against the stated job requirements.\n‎\n‎JOB TITLE\n‎\n‎Customer Support Associate\n‎\n‎ORGANIZATION\n‎\n‎Talent Bridge\n‎\n‎JOB REQUIREMENTS\n‎\n‎1. Relevant Experience\n‎\n‎- 1 to 2 years of experience in customer support, customer service, or a client-facing role.\n‎- Experience handling customer inquiries, complaints, and escalations.\n‎- Familiarity with CRM or ticketing tools such as Zendesk, Freshdesk, or HubSpot is an advantage.\n‎- Experience supporting customers through phone, email, chat, or social media is a plus.\n‎- Entry-level candidates with strong communication skills and service-oriented experience should also be considered.\n‎\n‎2. Qualifications\n‎\n‎- High school diploma or equivalent is required.\n‎- An Associate's or Bachelor's degree in Business, Communications, or a related field is preferred.\n‎- Customer service or support certification is an advantage.\n‎- Proficiency in written and spoken English is required.\n‎- Additional languages are a plus.\n‎\n‎3. Relevant Skills\n‎\n‎- Clear written and verbal communication.\n‎- Empathy, patience, and ability to remain calm with frustrated customers.\n‎- Problem-solving and root-cause identification.\n‎- Active listening and attention to detail.\n‎- Ability to learn new software and navigate internal tools.\n‎- Fast and accurate typing.\n‎- Good time management.\n‎- Ability to work independently and in a team.\n‎- Sound judgment when escalating issues.\n‎\n‎4. Availability\n‎\n‎- Ability to work full-time (40 hours per week).\n‎- Willingness to work evenings, weekends, rotating shifts, and holidays when required.\n‎- Flexibility during peak periods.\n‎- Reliable internet connection and a quiet workspace for remote work.\n‎- Ability to start within 2 to 4 weeks of receiving an offer.\n‎\n‎SCREENING INSTRUCTIONS\n‎\n‎Evaluate each candidate's application against the job requirements.\n‎\n‎1. Review the candidate's relevant experience, qualifications, skills, and availability.\n‎2. Identify which requirements are satisfied, missing, unclear, or unreadable.\n‎3. Do not assume that a candidate possesses a qualification, skill, experience, or availability that is not supported by the application.\n‎4. Do not treat preferred or advantageous requirements as mandatory.\n‎5. Consider entry-level candidates with strong communication skills and service-oriented experience.\n‎6. Provide a clear explanation for every screening recommendation.\n‎\n‎IMPORTANT SCREENING AND CLASSIFICATION RULES\n‎\n‎Apply the following rules carefully:\n‎\n‎A. MEETS STATED CRITERIA\n‎\n‎Use this classification when the candidate provides sufficient readable information demonstrating that they meet the stated mandatory job requirements.\n‎\n‎- Recommend the candidate for shortlisting.\n‎- State the specific reasons for the recommendation.\n‎- Identify relevant experience, qualifications, and skills that support the recommendation.\n‎- Mention any additional advantages where applicable.\n‎\n‎B. MISSING INFORMATION\n‎\n‎Use this classification when the application is readable but one or more required pieces of information are absent.\n‎\n‎- Do not automatically reject the candidate.\n‎- Identify the exact missing information.\n‎- Explain why the missing information is relevant to the screening process.\n‎- Recommend recruiter follow-up or clarification.\n‎- Do not classify absent information as a failed requirement.\n‎\n‎C. NEEDS REVIEW\n‎\n‎Use this classification when important parts of the application are unreadable, corrupted, unclear, or cannot be reliably interpreted.\n‎\n‎- Do not automatically reject the candidate.\n‎- Identify the unreadable or unclear information.\n‎- Explain what requires manual verification.\n‎- Recommend that the recruiter manually reviews the application.\n‎- Do not guess or reconstruct unreadable information.\n‎\n‎\n‎RECOMMENDATION RULES\n‎\n‎- Candidates classified as MEETS STATED CRITERIA should be recommended for shortlisting.\n‎- Candidates classified as MISSING INFORMATION should be referred for clarification.\n‎- Candidates classified as NEEDS REVIEW should be referred for manual review.\n‎- All final hiring decisions must remain with the human recruiter.\n‎\n‎CANDIDATE INFORMATION\n‎\n‎Use the candidate information extracted from the application:\n‎\n‎{{ JSON.stringify($json) }}\n‎\n‎REQUIRED OUTPUT FORMAT\n‎\n‎Return a valid JSON object using the following structure:\n‎\n‎{\n‎\"candidate_name\": \"\",\n‎\"email\": \"\",\n‎\"phone_number\": \"\",\n‎\"screening_status\": \"\",\n‎\"relevant_experience\": \"\",\n‎\"qualification_assessment\": \"\",\n‎\"skills_assessment\": \"\",\n‎\"availability_assessment\": \"\",\n‎\"missing_information\": [],\n‎\"unreadable_information\": [],\n‎\"recommendation\": \"\",\n‎\"reason_for_recommendation\": \"\",\n‎\"recruiter_action_required\": true\n‎}\n‎\n‎FINAL INSTRUCTIONS\n‎\n‎- Return valid JSON only.\n‎- Do not include Markdown formatting or explanations outside the JSON.\n‎- Use only information available in the candidate's application.\n‎- Do not fabricate candidate details.\n‎- Ensure that screening_status uses exactly one of these three values:\n‎  \"MEETS STATED CRITERIA\",\n‎  \"MISSING INFORMATION\",\n‎  \"NEEDS REVIEW\".\n‎- Ensure that the recommendation is consistent with the screening status.\n‎- Prioritize fairness, accuracy, transparency, and human recruiter oversight.\n‎",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1360,
+        -1104
+      ],
+      "id": "bec2eaa9-ee43-4783-b640-609d2610f910",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"candidate_name\": {\n      \"type\": \"string\"\n    },\n    \"email\": {\n      \"type\": \"string\"\n    },\n    \"phone_number\": {\n      \"type\": \"string\"\n    },\n    \"screening_status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"MEETS STATED CRITERIA\",\n        \"MISSING INFORMATION\",\n        \"NEEDS REVIEW\"\n      ]\n    },\n    \"relevant_experience\": {\n      \"type\": \"string\"\n    },\n    \"qualification_assessment\": {\n      \"type\": \"string\"\n    },\n    \"skills_assessment\": {\n      \"type\": \"string\"\n    },\n    \"availability_assessment\": {\n      \"type\": \"string\"\n    },\n    \"missing_information\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"unreadable_information\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"recommendation\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"RECOMMEND FOR SHORTLISTING\",\n        \"REQUEST CLARIFICATION\",\n        \"MANUAL REVIEW REQUIRED\"\n      ]\n    },\n    \"reason_for_recommendation\": {\n      \"type\": \"string\"\n    },\n    \"recruiter_action_required\": {\n      \"type\": \"boolean\"\n    }\n  },\n  \"required\": [\n    \"candidate_name\",\n    \"email\",\n    \"phone_number\",\n    \"screening_status\",\n    \"relevant_experience\",\n    \"qualification_assessment\",\n    \"skills_assessment\",\n    \"availability_assessment\",\n    \"missing_information\",\n    \"unreadable_information\",\n    \"recommendation\",\n    \"reason_for_recommendation\",\n    \"recruiter_action_required\"\n  ],\n  \"additionalProperties\": false\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1496,
+        -872
+      ],
+      "id": "2c70f600-8dd9-4187-9513-04e545b47899",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1368,
+        -872
+      ],
+      "id": "d8f12562-deef-4de0-ac3c-afe73a6e3575",
+      "name": "OpenRouter Chat Model2",
+      "credentials": {
+        "openRouterApi": {
+          "id": "TtH1VxGELGmdKU2l",
+          "name": "OpenRouter account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structure Extracted Information",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV Submission": {
+      "main": [
+        [
+          {
+            "node": "Extract Candidate Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Candidate Information": {
+      "main": [
+        [
+          {
+            "node": "Structure Extracted Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structure Extracted Information": {
+      "main": [
+        [
+          {
+            "node": "Candidate's Unique Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidate's Unique Reference": {
+      "main": [
+        [
+          {
+            "node": "Set Candidate's Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Candidate's Information": {
+      "main": [
+        [
+          {
+            "node": "New Application",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Duplicate Submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Submission": {
+      "main": [
+        [
+          {
+            "node": "Notify Recruiting Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Application": {
+      "main": [
+        [
+          {
+            "node": "Insert Candidate's Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Candidate's Information": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        []
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Triage route/status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage route/status": {
+      "main": [
+        [],
+        [],
+        []
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "89b25028-6a79-49eb-b627-eb6024302180",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "36a14559cac243cd3fbaf23d39a516bd8f83f8d8c271518d50103fa296266088"
+  },
+  "nodeGroups": [],
+  "id": "A9RRpB1Ka2du4jFz",
+  "tags": []
+}
