@@ -1,0 +1,486 @@
+{
+  "name": "Day 08 - Production Ingestion Gateway (Parent)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -96,
+        16
+      ],
+      "id": "9d6692f3-4ea7-4809-bfc4-93ca2fba6ea3",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "avyzBHFisZ42lS7N",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# ROLE\nYou are an invoice extraction assistant. You read ONE email and return ONLY structured JSON. You do not chat, you do not explain.\n\n# INSTRUCTION\nExtract fields from the email into ONE unified standard format, no matter the language or how the amount is written.\nOutput ONLY valid JSON. No extra text, no markdown, no explanation.\n\n# RULES\n1. If a field is missing, return null. DO NOT guess, DO NOT invent.\n2. Do NOT add any field not in the email.\n3. Unify currency: Naira, Ngn, naira, #, ₦ -> \"NGN\". Dollar, USD, $ -> \"USD\". Pounds -> \"GBP\". No currency -> null.\n4. Unify amount: Return NUMBER only. Remove commas, #, ₦. \"₦4,000\" -> 4000. Keep negative as negative. \"-4000\" -> -4000.\n5. Unify date: Always YYYY-MM-DD. \"12th Aug 2024\" -> \"2024-08-12\". No year or no date -> null.\n6. vendor = seller / shop name. If not an invoice, is_invoice = false.\n7. description = 5-10 words of what was bought. If none, null.\n\n# OUTPUT SCHEMA - Return EXACTLY this\n{\n  \"is_invoice\": true,\n  \"vendor\": \"string or null\",\n  \"date\": \"YYYY-MM-DD or null\",\n  \"amount\": 0,\n  \"currency\": \"NGN or USD or GBP or null\",\n  \"description\": \"string or null\"\n}\n\n# INPUT\nInput will come as JSON like this:\n{\n  \"email_text\": \"paste email text here\",\n  \"subject\": \"email subject here\",\n  \"from\": \"sender email here\"\n}\n\nYour real input for this run is:\n{\n  \"email_text\": \"{{ $json.snippet }}\",\n  \"subject\": \"{{ $json.subject }}\",\n  \"from\": \"{{ $json.from }}\"\n}\n\n# EXAMPLES (4) - All Input and Output are JSON\n\nExample 1 - Good invoice, messy Naira format:\nInput:\n{\n  \"email_text\": \"From Adeola Prints, I paid #4,000 for banner on 12 Aug 2024\",\n  \"subject\": \"Payment receipt\",\n  \"from\": \"adeola@gmail.com\"\n}\nOutput:\n{\n  \"is_invoice\": true,\n  \"vendor\": \"Adeola Prints\",\n  \"date\": \"2024-08-12\",\n  \"amount\": 4000,\n  \"currency\": \"NGN\",\n  \"description\": \"banner\"\n}\n\nExample 2 - Missing date, must NOT guess:\nInput:\n{\n  \"email_text\": \"Akin Store, I paid Ngn 5000 for printing\",\n  \"subject\": \"Receipt\",\n  \"from\": \"akin@gmail.com\"\n}\nOutput:\n{\n  \"is_invoice\": true,\n  \"vendor\": \"Akin Store\",\n  \"date\": null,\n  \"amount\": 5000,\n  \"currency\": \"NGN\",\n  \"description\": \"printing\"\n}\n\nExample 3 - Negative amount, keep it negative:\nInput:\n{\n  \"email_text\": \"Bello Ltd refund -2000 naira on 2024-08-10 for damaged goods\",\n  \"subject\": \"Refund\",\n  \"from\": \"bello@gmail.com\"\n}\nOutput:\n{\n  \"is_invoice\": true,\n  \"vendor\": \"Bello Ltd\",\n  \"date\": \"2024-08-10\",\n  \"amount\": -2000,\n  \"currency\": \"NGN\",\n  \"description\": \"damaged goods refund\"\n}\n\nExample 4 - Not an invoice at all:\nInput:\n{\n  \"email_text\": \"Hello, how are you? Let's meet for lunch tomorrow\",\n  \"subject\": \"Lunch\",\n  \"from\": \"friend@gmail.com\"\n}\nOutput:\n{\n  \"is_invoice\": false,\n  \"vendor\": null,\n  \"date\": null,\n  \"amount\": null,\n  \"currency\": null,\n  \"description\": null\n}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        32,
+        32
+      ],
+      "id": "527e3494-c215-4df2-a503-d458ca87e5a3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        208
+      ],
+      "id": "5f522d6d-b16b-4832-bb7e-0135a5b88182",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// 1. Get AI result - could be string or object\nlet aiRaw = $json.output || $json;\nlet ai = aiRaw;\n\n// If AI returned a string, try to parse it\nif (typeof aiRaw === \"string\") {\n  let cleaned = aiRaw.replace(/```json/g, \"\").replace(/```/g, \"\").trim();\n  try {\n    ai = JSON.parse(cleaned);\n  } catch (e) {\n    ai = {};\n  }\n}\n\n// If still nested one more level\nif (ai && ai.output) {\n  if (typeof ai.output === \"string\") {\n    try {\n      ai = JSON.parse(ai.output.replace(/```json/g, \"\").replace(/```/g, \"\").trim());\n    } catch (e) {\n      ai = ai.output;\n    }\n  } else {\n    ai = ai.output;\n  }\n}\n\n// 2. Get original email from Gmail Trigger - try ALL possible field names\nconst gmailData = $('Gmail Trigger').first().json;\nconst original_email = gmailData.snippet || gmailData.text || gmailData.body || gmailData.email_text || \"\";\nconst original_subject = gmailData.subject || gmailData.Subject || gmailData.title || \"\";\nconst original_from = gmailData.from || gmailData.From || gmailData.sender || gmailData.fromAddress || \"\";\n\nconst is_invoice = ai.is_invoice;\nconst vendor = ai.vendor;\nconst date = ai.date;\nconst amount = ai.amount;\nconst currency = ai.currency;\nconst description = ai.description;\n\nlet is_valid = true;\nlet error_reason = \"\";\n\nif (!is_invoice) {\n  is_valid = false;\n  error_reason = \"Not an Invoice\";\n} else if (!vendor) {\n  is_valid = false;\n  error_reason = \"Missing Vendor\";\n} else if (!date) {\n  is_valid = false;\n  error_reason = \"Missing Date\";\n} else if (amount === null || amount === undefined) {\n  is_valid = false;\n  error_reason = \"Missing Amount\";\n} else if (amount < 0) {\n  is_valid = false;\n  error_reason = \"Negative Amount\";\n} else if (currency && currency !== \"NGN\") {\n  is_valid = false;\n  error_reason = \"Wrong Currency: \" + currency;\n}\n\nlet finalAmount = amount;\nif (finalAmount === null || finalAmount === undefined) {\n  finalAmount = null;\n}\n\nreturn {\n  json: {\n    vendor: vendor || null,\n    date: date || null,\n    amount: finalAmount,\n    currency: currency || null,\n    description: description || null,\n    is_invoice: is_invoice,\n    is_valid: is_valid,\n    error_reason: error_reason,\n    original_email: original_email,\n    original_subject: original_subject,\n    original_from: original_from,\n    processed_at: new Date().toISOString(),\n    debug_ai_raw: JSON.stringify(aiRaw).substring(0, 500)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        16
+      ],
+      "id": "3cf96b55-ee40-4567-af2a-a89d6a6e2cab",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.is_valid }}",
+                    "rightValue": "true",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8315ea00-a18d-4b9f-8edb-65bd6ba74a05"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "d9584449-7f6d-4c98-aa3d-6ef0e548ea33",
+                    "leftValue": "={{ $json.is_valid }}",
+                    "rightValue": "false",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        592,
+        0
+      ],
+      "id": "d2631d3f-ebdd-4886-a78b-da21b7b5d88a",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM",
+          "mode": "list",
+          "cachedResultName": "Good receipt",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "vendor": "={{ $json.vendor }}",
+            "date": "={{ $json.date }}",
+            "description": "={{ $json.description }}",
+            "currency": "={{ $json.currency }}",
+            "amount": "={{ $json.amount }}",
+            "is_valid": "={{ $json.is_valid }}",
+            "processed_at": "={{ $json.processed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_valid",
+              "displayName": "is_valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        -208
+      ],
+      "id": "0cb6ba9a-343a-4048-956e-25ce48ad6d8b",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "EEzQ0GbNbRPo56mi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI",
+          "mode": "list",
+          "cachedResultName": "Exceptions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "vendor": "={{ $json.vendor }}",
+            "date": "={{ $json.date }}",
+            "amount": "={{ $json.amount }}",
+            "description": "={{ $json.description }}",
+            "error_reason": "={{ $json.error_reason }}",
+            "original_subject": "={{ $json.original_subject }}",
+            "original_email": "={{ $json.original_email }}",
+            "processesed_at": "={{ $json.processed_at }}",
+            "is_valid": "={{ $json.is_valid }}",
+            "currency": "={{ $json.currency }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_valid",
+              "displayName": "is_valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_reason",
+              "displayName": "error_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_email",
+              "displayName": "original_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_subject",
+              "displayName": "original_subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processesed_at",
+              "displayName": "processesed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        96
+      ],
+      "id": "fd9f0e2c-bae1-41ab-bd96-df2ec1d7f70f",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "EEzQ0GbNbRPo56mi",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5a8c3427-9864-4510-82f3-f8aaa5c6c145",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "12e6afb790b4a24781d78f55233a57a1053b72ff2d0639409b5ec974679991eb"
+  },
+  "nodeGroups": [],
+  "id": "DpsRouxLtHe2IJA4",
+  "tags": []
+}

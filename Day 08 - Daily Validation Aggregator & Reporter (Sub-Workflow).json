@@ -1,0 +1,178 @@
+{
+  "name": "Day 08 - Daily Validation Aggregator & Reporter (Sub-Workflow)",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -16
+      ],
+      "id": "6c50371d-5021-4d5e-ad07-85bd6316c04a",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM",
+          "mode": "list",
+          "cachedResultName": "Good receipt",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GCHgk-jSqR_WrT_DS8sbCufASbeHT310ZxAQjJd4ZDM/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        16,
+        -32
+      ],
+      "id": "d961a61e-bd22-48bd-a02a-c866e809a147",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "EEzQ0GbNbRPo56mi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI",
+          "mode": "list",
+          "cachedResultName": "Exceptions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1si5oYSI2SPtuiQuflWNkZ8n1Z8_DY2lA13_KiyBbHdI/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        176,
+        -32
+      ],
+      "id": "40c74b15-9f3f-416f-a6c7-be0ee8045949",
+      "name": "Get row(s) in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "EEzQ0GbNbRPo56mi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let invoices = [];\nlet exceptions = [];\ntry { invoices = $('Get row(s) in sheet1').all().map(function(i) { return i.json; }); } catch(e) {}\ntry { exceptions = $('Get row(s) in sheet1_copy').all().map(function(i) { return i.json; }); } catch(e) {}\nif (exceptions.length === 0) {\n  try { exceptions = $('Get row(s) in sheet2').all().map(function(i) { return i.json; }); } catch(e) {}\n}\nif (invoices.length === 0) {\n  invoices = $input.all().map(function(i) { return i.json; });\n}\nconst today = new Date().toISOString().slice(0, 10);\nfunction isToday(row) {\n  if (!row.processed_at) { return false; }\n  return String(row.processed_at).indexOf(today) === 0;\n}\nlet todayInvoices = invoices.filter(isToday);\nlet todayExceptions = exceptions.filter(isToday);\nif (todayInvoices.length === 0 && invoices.length > 0) {\n  todayInvoices = invoices;\n}\nif (todayExceptions.length === 0 && exceptions.length > 0) {\n  todayExceptions = exceptions;\n}\nlet totalAmount = 0;\nfor (let k = 0; k < todayInvoices.length; k++) {\n  totalAmount = totalAmount + (Number(todayInvoices[k].amount) || 0);\n}\nlet invoiceList = \"\";\nif (todayInvoices.length === 0) {\n  invoiceList = \"No good invoices today.\";\n} else {\n  for (let k = 0; k < todayInvoices.length; k++) {\n    let inv = todayInvoices[k];\n    invoiceList = invoiceList + inv.vendor + \" - \" + inv.amount + \" - \" + (inv.description || \"\") + \" (\" + inv.date + \")\\n\";\n  }\n}\nlet exceptionList = \"\";\nif (todayExceptions.length === 0) {\n  exceptionList = \"No exceptions today. All good!\";\n} else {\n  for (let k = 0; k < todayExceptions.length; k++) {\n    let ex = todayExceptions[k];\n    exceptionList = exceptionList + (ex.vendor || \"Unknown\") + \" - \" + ex.error_reason + \" - Subject: \" + (ex.original_subject || \"\") + \"\\n\";\n  }\n}\nreturn [{\n  json: {\n    date: today,\n    total_invoices: todayInvoices.length,\n    total_exceptions: todayExceptions.length,\n    total_amount: totalAmount,\n    invoice_list: invoiceList,\n    exception_list: exceptionList\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        -48
+      ],
+      "id": "c46da910-6f20-45a3-96bc-2c81a9b08a84",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "teslfx@gmail.com",
+        "subject": "=Daily Invoice Summary - {{ $json.date }}",
+        "message": "=Hello,  Here is your invoice summary for {{ $json.date }}:  ✅ GOOD INVOICES: {{ $json.total_invoices }} 💰 TOTAL AMOUNT: ₦{{ $json.total_amount }}  Good Invoices: {{ $json.invoice_list }}  ---  ❌ EXCEPTIONS: {{ $json.total_exceptions }}  Exceptions: {{ $json.exception_list }}  --- Check your Google Sheet \"Invoice Automation\" for full details.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        528,
+        -48
+      ],
+      "id": "b377891a-0335-47da-94f4-e828c1177a6f",
+      "name": "Send a message",
+      "webhookId": "a8209ff8-2b75-49ac-be72-df61f51d5065",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "avyzBHFisZ42lS7N",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e7120d7d-0dfa-468c-8d99-d6376fa19e46",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "12e6afb790b4a24781d78f55233a57a1053b72ff2d0639409b5ec974679991eb"
+  },
+  "nodeGroups": [],
+  "id": "RXtJtt8pgEPezpMn",
+  "tags": []
+}
